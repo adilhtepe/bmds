@@ -34,33 +34,42 @@ struct CaptureLayout {
                         Inputs
                 };
 
-                /** @brief `slotOf`'s value for an input the board hasn't. */
-                static constexpr int8_t Absent = -1;
+                /** @brief A chip's frames to the raw inputs (`toRaw()`). */
+                using Convert = void (*)(const void *data, size_t frames, float *raw);
 
-                uint8_t slots = 0;           ///< Slots in a frame.
-                uint8_t slotBits = 0;        ///< Each slot's width: 16 or 32 (signed, little-endian words).
-                int8_t  slotOf[Inputs] = {}; ///< The slot each input is in, or `Absent`.
+                uint8_t slots = 0;    ///< Slots in a frame.
+                uint8_t slotBits = 0; ///< Each slot's width: 16 or 32 (signed, little-endian words).
+                uint8_t inputs = 0;   ///< The inputs the board has: bit `1 << Input` each.
+                /// Its frames to the raw inputs: a loop of its own a chip, its slots constants in it (a
+                /// table of slots read a sample cost the Tab5's capture 2.7 times the instructions).
+                Convert convert = nullptr;
 
                 /** @brief Returns a frame's bytes. */
                 constexpr size_t frameBytes() const { return size_t(slots) * slotBits / 8; }
 
                 /** @brief Returns true if the board has input @p input. */
-                constexpr bool has(size_t input) const { return input < Inputs && slotOf[input] != Absent; }
+                constexpr bool has(size_t input) const { return input < Inputs && (inputs >> input & 1) != 0; }
 
                 /**
                  * @brief Converts @p frames frames of @p data to floats (full scale +-1.0) into @p raw,
                  *        `Inputs` a frame; an input the board hasn't is 0.
                  * @hotpath
                  */
-                void toRaw(const void *data, size_t frames, float *raw) const;
+                void toRaw(const void *data, size_t frames, float *raw) const { convert(data, frames, raw); }
 };
 
 /** @brief The capture chips' frames. */
 namespace CaptureLayouts {
+        /** @brief The ES7210's frames (four 16-bit slots) to the raw inputs. @hotpath */
+        void es7210ToRaw(const void *data, size_t frames, float *raw);
+        /** @brief The ES8311's frames (two 32-bit slots) to the raw inputs, the mics it hasn't 0. @hotpath */
+        void es8311ToRaw(const void *data, size_t frames, float *raw);
+
         /** @brief The ES7210's 1×FS I2S TDM on the Tab5: MIC1, MIC3 (the loopback), MIC2, MIC4 (§28). */
-        inline constexpr CaptureLayout Es7210 = {4, 16, {0, 2, 1, 3}};
+        inline constexpr CaptureLayout Es7210 = {4, 16, 0b1111, es7210ToRaw};
         /** @brief The ES8311's ADC: the jack's mic left, the DAC's data right; no built-in mics (§29). */
-        inline constexpr CaptureLayout Es8311 = {2, 32, {CaptureLayout::Absent, CaptureLayout::Absent, 1, 0}};
+        inline constexpr CaptureLayout Es8311 = {2, 32, 1 << CaptureLayout::Loopback | 1 << CaptureLayout::Headset,
+                                                 es8311ToRaw};
 } // namespace CaptureLayouts
 
 /**

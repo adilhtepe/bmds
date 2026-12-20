@@ -3317,8 +3317,12 @@ checked on the Olimex with `audio levels`, `audio loopback`, `record` and `progt
   playback's 64 BCLKs (four 16-bit slots there, two 32-bit here), so the slave's clock is the same;
   the DMA's buffers are the same size (8 bytes a frame).
 - **In the code:** `AudioAdc` (the capture chip: start, stop, gains, its frame) with
-  `CaptureLayout` (the slots, their width and which raw input each carries; `toRaw()`, portable,
-  host-tested) replaces the device's `Es7210 *`. `Es7210` implements it unchanged; `Es8311Adc`
+  `CaptureLayout` (the slots, their width, the inputs the board has, and the chip's own loop from
+  its frames to the raw inputs; portable, host-tested) replaces the device's `Es7210 *`. A loop a
+  chip, its slots constants in it, not one loop over a table of slots: on the P4's RISC-V (`-Os`,
+  the instructions a frame counted in the compiler's output, not timed on a board) the table cost
+  the Tab5's capture about 65 against the 24 it took before; a loop of its own takes 21, and the
+  pass that picks the stereo pair 8 more. The ES8311's takes 14. `Es7210` implements it unchanged; `Es8311Adc`
   wraps the codec. `BoardAudioAdc::Es8311` says the codec's own ADC is the board's capture.
 - **Budget:** what capture costs on the Tab5 (its buffers while something captures); I2S1 claimed
   at boot on the Olimex too. No RAM while only playing.
